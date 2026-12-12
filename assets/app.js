@@ -1017,17 +1017,17 @@ function jobToolbar(counts) {
       });
     }
 
-    function paintList(jobs, state) {
+function paintList(jobs, state) {
       var list = document.getElementById('job-list');
       var empty = document.getElementById('job-empty');
       if (!list || !empty) return;
-      list.innerHTML = jobs.map(jobRow).join('');
+      mount(list, frag(jobs.map(jobRow)));
       if (jobs.length) {
         empty.hidden = true;
-        empty.innerHTML = '';
+        mount(empty, null);
       } else {
         empty.hidden = false;
-        empty.innerHTML = state.jobs.length === 0 ? emptyAllMarkup() : emptyFilteredMarkup(state);
+        mount(empty, rawNode(state.jobs.length === 0 ? emptyAllMarkup() : emptyFilteredMarkup(state)));
       }
     }
 
@@ -1036,14 +1036,14 @@ function jobToolbar(counts) {
       var empty = document.getElementById('board-empty');
       if (!board || !empty) return;
       if (state.jobs.length === 0) {
-        board.innerHTML = '';
+        mount(board, null);
         empty.hidden = false;
-        empty.innerHTML = emptyAllMarkup();
+        mount(empty, rawNode(emptyAllMarkup()));
         return;
       }
       empty.hidden = true;
-      empty.innerHTML = '';
-      board.innerHTML = boardHTML(jobs, state);
+      mount(empty, null);
+      mount(board, rawNode(boardHTML(jobs, state)));
     }
 
     /* ---------- 列表 ---------- */
@@ -1052,63 +1052,98 @@ function jobToolbar(counts) {
       var detailId = 'job-quick-' + job.id;
       var quickOpen = ui.expanded.has(job.id);
       var sub = [job.company, job.location, job.salary].filter(Boolean).join('，');
-      return [
-        '<li class="record job-record' + (job.status === 'expired' ? ' is-expired' : '') + '" data-job-id="' + esc(job.id) + '">',
-        '  <div class="job-row">',
-        '    <button class="job-main" type="button" data-action="open-job" data-id="' + esc(job.id) + '" aria-label="打开 ' + esc(job.company + ' · ' + job.title) + ' 的详情">',
-        '      <span class="record-title">' + esc(job.title || '未填写职位') + '</span>',
-        '      <span class="record-sub">' + esc(sub || '还没有填写公司信息') + '</span>',
-        '    </button>',
-        '    <div class="job-next"><span class="job-next-label">下一项安排</span><span class="job-next-text">' + arrangementHTML(job) + '</span></div>',
-        '    <div class="job-side">',
-        '      <span class="job-badges">' + jobStatusBadges(job) + '</span>',
-        '      <span class="row-date">' + esc(fmtMonthDay(job.updatedAt)) + ' 更新</span>',
-        '      <span class="round-progress num">' + esc(roundProgress(job)) + '</span>',
-        '      <span class="job-actions">',
-        '        <button class="btn btn-quiet btn-small" type="button" data-action="quick-preview" data-id="' + esc(job.id) + '" aria-expanded="' + quickOpen + '" aria-controls="' + esc(detailId) + '">' + (quickOpen ? '收起预览' : '快速预览') + '</button>',
-        '        <button class="btn btn-quiet btn-small" type="button" data-action="open-job" data-id="' + esc(job.id) + '">详情</button>',
-        '      </span>',
-        '    </div>',
-        '  </div>',
-        '  <div class="record-detail job-quick" id="' + esc(detailId) + '"' + (quickOpen ? '' : ' hidden') + '>',
-        '    <div class="quick-grid">',
-        '      <div><p class="detail-label">岗位描述摘要</p><p class="quick-text clamp-3">' + esc(job.description || '还没有填写岗位描述。') + '</p></div>',
-        '      <div><p class="detail-label">最近一轮面试</p>' + quickRoundHTML(job) + '</div>',
-        '      <div><p class="detail-label">最近动态</p>' + quickTimelineHTML(job) + '</div>',
-        '    </div>',
-        '    <div class="detail-actions">',
-        '      <span class="detail-meta">投递于 ' + esc(fmtMonthDay(job.appliedAt)) + ' · ' + esc(roundProgress(job)) + '</span>',
-        '      <div class="record-actions">',
-        '        <button class="btn btn-quiet btn-small" type="button" data-action="open-job" data-id="' + esc(job.id) + '">查看完整详情</button>',
-        '        <button class="btn btn-quiet btn-small" type="button" data-action="edit-job" data-id="' + esc(job.id) + '">编辑岗位</button>',
-        '        <button class="btn btn-danger btn-small" type="button" data-action="delete-job" data-id="' + esc(job.id) + '">删除岗位</button>',
-        '      </div>',
-        '    </div>',
-        '  </div>',
-        '</li>'
-      ].join('');
+      return h('li', {
+        class: 'record job-record' + (job.status === 'expired' ? ' is-expired' : ''),
+        'data-job-id': job.id
+      },
+        h('div', { class: 'job-row' },
+          h('button', {
+            class: 'job-main',
+            type: 'button',
+            'data-action': 'open-job',
+            'data-id': job.id,
+            'aria-label': '打开 ' + job.company + ' · ' + job.title + ' 的详情'
+          },
+            h('span', { class: 'record-title' }, job.title || '未填写职位'),
+            h('span', { class: 'record-sub' }, sub || '还没有填写公司信息')
+          ),
+          h('div', { class: 'job-next' },
+            h('span', { class: 'job-next-label' }, '下一项安排'),
+            h('span', { class: 'job-next-text' }, rawNode(arrangementHTML(job)))
+          ),
+          h('div', { class: 'job-side' },
+            h('span', { class: 'job-badges' }, rawNode(jobStatusBadges(job))),
+            h('span', { class: 'row-date' }, fmtMonthDay(job.updatedAt) + ' 更新'),
+            h('span', { class: 'round-progress num' }, roundProgress(job)),
+            h('span', { class: 'job-actions' },
+              h('button', {
+                class: 'btn btn-quiet btn-small',
+                type: 'button',
+                'data-action': 'quick-preview',
+                'data-id': job.id,
+                'aria-expanded': String(quickOpen),
+                'aria-controls': detailId
+              }, quickOpen ? '收起预览' : '快速预览'),
+              h('button', {
+                class: 'btn btn-quiet btn-small',
+                type: 'button',
+                'data-action': 'open-job',
+                'data-id': job.id
+              }, '详情')
+            )
+          )
+        ),
+        h('div', { class: 'record-detail job-quick', id: detailId, hidden: !quickOpen },
+          h('div', { class: 'quick-grid' },
+            h('div', null,
+              h('p', { class: 'detail-label' }, '岗位描述摘要'),
+              h('p', { class: 'quick-text clamp-3' }, job.description || '还没有填写岗位描述。')
+            ),
+            h('div', null,
+              h('p', { class: 'detail-label' }, '最近一轮面试'),
+              quickRoundView(job)
+            ),
+            h('div', null,
+              h('p', { class: 'detail-label' }, '最近动态'),
+              quickTimelineView(job)
+            )
+          ),
+          h('div', { class: 'detail-actions' },
+            h('span', { class: 'detail-meta' }, '投递于 ' + fmtMonthDay(job.appliedAt) + ' · ' + roundProgress(job)),
+            h('div', { class: 'record-actions' },
+              h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'open-job', 'data-id': job.id }, '查看完整详情'),
+              h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'edit-job', 'data-id': job.id }, '编辑岗位'),
+              h('button', { class: 'btn btn-danger btn-small', type: 'button', 'data-action': 'delete-job', 'data-id': job.id }, '删除岗位')
+            )
+          )
+        )
+      );
     }
 
-    function quickRoundHTML(job) {
+    function quickRoundView(job) {
       var rounds = sortedRounds(job);
       var round = rounds.length ? rounds[rounds.length - 1] : null;
-      if (!round) return '<p class="quick-text muted-text">还没有面试记录。</p>';
-      return [
-        '<p class="quick-text"><span class="badge badge-neutral">' + esc(ROUND_STATUS_LABELS[round.status]) + '</span> ' +
-          esc(round.name) + ' · ' + esc(fmtShortDT(round.scheduledAt)) + '</p>',
-        '<p class="quick-text muted-text">' + esc(ROUND_MODE_LABELS[round.mode]) +
-          (round.result !== 'pending' && round.result !== 'na' ? ' · 结果：' + esc(ROUND_RESULT_LABELS[round.result]) : '') + '</p>'
-      ].join('');
+      if (!round) return h('p', { class: 'quick-text muted-text' }, '还没有面试记录。');
+      return frag(
+        h('p', { class: 'quick-text' },
+          h('span', { class: 'badge badge-neutral' }, ROUND_STATUS_LABELS[round.status]),
+          ' ' + round.name + ' · ' + fmtShortDT(round.scheduledAt)
+        ),
+        h('p', { class: 'quick-text muted-text' },
+          ROUND_MODE_LABELS[round.mode] +
+            (round.result !== 'pending' && round.result !== 'na' ? ' · 结果：' + ROUND_RESULT_LABELS[round.result] : '')
+        )
+      );
     }
 
-    function quickTimelineHTML(job) {
+    function quickTimelineView(job) {
       var events = job.timeline.slice().sort(function (a, b) {
         return timeValue(b.at, 0) - timeValue(a.at, 0);
       }).slice(0, 3);
-      if (!events.length) return '<p class="quick-text muted-text">还没有动态。</p>';
-      return '<ul class="mini-timeline">' + events.map(function (event) {
-        return '<li>' + esc(fmtShortDT(event.at)) + ' ' + esc(event.text) + '</li>';
-      }).join('') + '</ul>';
+      if (!events.length) return h('p', { class: 'quick-text muted-text' }, '还没有动态。');
+      return h('ul', { class: 'mini-timeline' }, events.map(function (event) {
+        return h('li', null, fmtShortDT(event.at) + ' ' + event.text);
+      }));
     }
 
     /* ---------- 看板 ---------- */
