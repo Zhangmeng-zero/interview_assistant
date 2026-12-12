@@ -4786,7 +4786,7 @@
     if (!window.pdfjsLib) {
       return Promise.reject(new Error('当前页面没有加载 PDF 解析库，请改用 Markdown 或 JSON 导入。'));
     }
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/pdf.worker.min.js';
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
     return file.arrayBuffer().then(function (buffer) {
       return window.pdfjsLib.getDocument({ data: buffer }).promise;
     }).then(function (pdf) {
