@@ -1043,7 +1043,7 @@ function paintList(jobs, state) {
       }
       empty.hidden = true;
       mount(empty, null);
-      mount(board, rawNode(boardHTML(jobs, state)));
+      mount(board, boardView(jobs));
     }
 
     /* ---------- 列表 ---------- */
@@ -1148,7 +1148,7 @@ function paintList(jobs, state) {
 
     /* ---------- 看板 ---------- */
 
-    function boardHTML(jobs, state) {
+function boardView(jobs) {
       var columns = ui.statuses.size
         ? STATUS_ORDER.filter(function (key) { return ui.statuses.has(key); })
         : STATUS_ORDER.slice();
@@ -1159,56 +1159,84 @@ function paintList(jobs, state) {
         closed: '还没有已结束的岗位',
         expired: '还没有已失效的岗位'
       };
-      return columns.map(function (status) {
+      return frag(columns.map(function (status) {
         var columnJobs = jobs.filter(function (job) { return job.status === status; });
         var collapsed = ui.collapsedColumns.has(status);
         var share = jobs.length ? Math.round((columnJobs.length / jobs.length) * 100) + '%' : '—';
-        return [
-          '<section class="board-column' + (collapsed ? ' is-collapsed' : '') + '" aria-labelledby="board-' + status + '">',
-          '  <div class="board-column-head">',
-          '    <button class="board-column-toggle" type="button" data-action="toggle-column" data-status="' + status + '" aria-expanded="' + (!collapsed) + '">',
-          '      <span class="board-column-title" id="board-' + status + '">' + esc(STATUS_LABELS[status]) + '</span>',
-          '      <span class="board-column-meta"><span class="num">' + columnJobs.length + '</span> · ' + share + '</span>',
-          '      <span class="board-column-caret" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span>',
-          '    </button>',
-          '  </div>',
-          '  <div class="board-cards" role="list"' + (collapsed ? ' hidden' : '') + '>',
-          columnJobs.length
-            ? columnJobs.map(boardCard).join('')
-            : '<p class="board-empty-col">' + esc(emptyText[status]) + '</p>',
-          '  </div>',
-          '</section>'
-        ].join('');
-      }).join('');
+        return h('section', {
+          class: 'board-column' + (collapsed ? ' is-collapsed' : ''),
+          'aria-labelledby': 'board-' + status
+        },
+          h('div', { class: 'board-column-head' },
+            h('button', {
+              class: 'board-column-toggle',
+              type: 'button',
+              'data-action': 'toggle-column',
+              'data-status': status,
+              'aria-expanded': String(!collapsed)
+            },
+              h('span', { class: 'board-column-title', id: 'board-' + status }, STATUS_LABELS[status]),
+              h('span', { class: 'board-column-meta' },
+                h('span', { class: 'num' }, columnJobs.length),
+                ' · ' + share
+              ),
+              h('span', { class: 'board-column-caret', 'aria-hidden': 'true' }, collapsed ? '▸' : '▾')
+            )
+          ),
+          h('div', { class: 'board-cards', role: 'list', hidden: collapsed },
+            columnJobs.length
+              ? columnJobs.map(boardCardView)
+              : h('p', { class: 'board-empty-col' }, emptyText[status])
+          )
+        );
+      }));
     }
 
-    function boardCard(job) {
+    function boardCardView(job) {
       var moveOptions = STATUS_ORDER.filter(function (status) {
         if (status === job.status) return false;
         if (status === 'expired') return job.status === 'applied';
         return true;
       });
-      return [
-        '<article class="board-card' + (job.status === 'expired' ? ' is-expired' : '') + '" role="listitem" data-job-id="' + esc(job.id) + '">',
-        '  <button class="board-card-open" type="button" data-action="open-job" data-id="' + esc(job.id) + '" aria-label="打开 ' + esc(job.company + ' · ' + job.title) + ' 的详情">',
-        '    <span class="board-card-title">' + esc(job.title || '未填写职位') + '</span>',
-        '    <span class="board-card-sub">' + esc([job.company, job.location, job.salary].filter(Boolean).join(' · ') || '还没有填写公司信息') + '</span>',
-        '    <span class="board-card-time">' + esc(statusHint(job)) + '</span>',
-        '    <span class="board-card-foot"><span>' + esc(roundProgress(job)) + '</span><span>' + esc(fmtMonthDay(job.updatedAt)) + ' 更新</span></span>',
-        '  </button>',
-        '  <details class="card-menu">',
-        '    <summary aria-label="更多操作">···</summary>',
-        '    <div class="menu-list">',
-        '      <button type="button" data-action="edit-job" data-id="' + esc(job.id) + '">编辑岗位</button>',
-        '      <p class="menu-label">移动到</p>',
-        moveOptions.map(function (status) {
-          return '<button type="button" data-action="move-job" data-id="' + esc(job.id) + '" data-status="' + status + '">' + esc(STATUS_LABELS[status]) + '</button>';
-        }).join(''),
-        '      <button class="menu-danger" type="button" data-action="delete-job" data-id="' + esc(job.id) + '">删除岗位</button>',
-        '    </div>',
-        '  </details>',
-        '</article>'
-      ].join('');
+      return h('article', {
+        class: 'board-card' + (job.status === 'expired' ? ' is-expired' : ''),
+        role: 'listitem',
+        'data-job-id': job.id
+      },
+        h('button', {
+          class: 'board-card-open',
+          type: 'button',
+          'data-action': 'open-job',
+          'data-id': job.id,
+          'aria-label': '打开 ' + job.company + ' · ' + job.title + ' 的详情'
+        },
+          h('span', { class: 'board-card-title' }, job.title || '未填写职位'),
+          h('span', { class: 'board-card-sub' },
+            [job.company, job.location, job.salary].filter(Boolean).join(' · ') || '还没有填写公司信息'
+          ),
+          h('span', { class: 'board-card-time' }, statusHint(job)),
+          h('span', { class: 'board-card-foot' },
+            h('span', null, roundProgress(job)),
+            h('span', null, fmtMonthDay(job.updatedAt) + ' 更新')
+          )
+        ),
+        h('details', { class: 'card-menu' },
+          h('summary', { 'aria-label': '更多操作' }, '···'),
+          h('div', { class: 'menu-list' },
+            h('button', { type: 'button', 'data-action': 'edit-job', 'data-id': job.id }, '编辑岗位'),
+            h('p', { class: 'menu-label' }, '移动到'),
+            moveOptions.map(function (status) {
+              return h('button', {
+                type: 'button',
+                'data-action': 'move-job',
+                'data-id': job.id,
+                'data-status': status
+              }, STATUS_LABELS[status]);
+            }),
+            h('button', { class: 'menu-danger', type: 'button', 'data-action': 'delete-job', 'data-id': job.id }, '删除岗位')
+          )
+        )
+      );
     }
 
     /* ---------- 统计 ---------- */
