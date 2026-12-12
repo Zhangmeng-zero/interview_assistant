@@ -1,5 +1,12 @@
 /* 青禾 · 页面渲染与交互
    页面内容全部由 QingheData 的数据渲染；表单新增/编辑/删除后立即写回数据层。 */
+
+import {
+  esc, parseDate, fmtDateFromDate, fmtShort, fmtDate, fmtTime, fmtShortDT,
+  fmtMonthDay, fmtFullDT, dateTimeLocalValue, nextHourValue, startOfToday,
+  relativeDay, greeting, timeValue, byUpdatedDesc, byAppliedDesc, byCompany, splitLines
+} from './lib/format.js';
+
 (function () {
   'use strict';
 
@@ -8,8 +15,6 @@
   if (!Data || !root) return;
 
   var page = document.body.dataset.page;
-  var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
   var STATUS_LABELS = Data.STATUS_LABELS;
   var STATUS_ORDER = Data.STATUS_ORDER;
   var OUTCOME_LABELS = Data.OUTCOME_LABELS;
@@ -76,138 +81,7 @@
     file: '<svg class="empty-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M28 6H15a5 5 0 0 0-5 5v26a5 5 0 0 0 5 5h18a5 5 0 0 0 5-5V16Z"/><path d="M28 6v10h10M18 25h12M18 32h8"/></svg>'
   };
 
-  /* ---------- 基础工具 ---------- */
-
-  function esc(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function parseDate(value) {
-    if (!value) return null;
-    var text = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value;
-    var date = new Date(text);
-    return isNaN(date.getTime()) ? null : date;
-  }
-
-  function fmtDateFromDate(date) {
-    return (date.getMonth() + 1) + '月' + date.getDate() + '日，' + WEEKDAYS[date.getDay()];
-  }
-
-  function fmtShort(value) {
-    var date = parseDate(value);
-    return date ? (date.getMonth() + 1) + '月' + date.getDate() + '日' : '日期未设置';
-  }
-
-  function fmtDate(value) {
-    var date = parseDate(value);
-    return date ? fmtDateFromDate(date) : '日期未设置';
-  }
-
-  function fmtTime(value) {
-    var date = parseDate(value);
-    if (!date) return '';
-    return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
-  }
-
-  function fmtShortDT(value) {
-    var date = parseDate(value);
-    if (!date) return '时间未设置';
-    return String(date.getMonth() + 1).padStart(2, '0') + '-' +
-      String(date.getDate()).padStart(2, '0') + ' ' +
-      String(date.getHours()).padStart(2, '0') + ':' +
-      String(date.getMinutes()).padStart(2, '0');
-  }
-
-  function fmtMonthDay(value) {
-    var date = parseDate(value);
-    if (!date) return '日期未设置';
-    return String(date.getMonth() + 1).padStart(2, '0') + '-' +
-      String(date.getDate()).padStart(2, '0');
-  }
-
-  function fmtFullDT(value) {
-    var date = parseDate(value);
-    if (!date) return '时间未设置';
-    return date.getFullYear() + '-' +
-      String(date.getMonth() + 1).padStart(2, '0') + '-' +
-      String(date.getDate()).padStart(2, '0') +
-      '（' + WEEKDAYS[date.getDay()] + '）' +
-      String(date.getHours()).padStart(2, '0') + ':' +
-      String(date.getMinutes()).padStart(2, '0');
-  }
-
-  function dateTimeLocalValue(value) {
-    var date = parseDate(value);
-    if (!date) return '';
-    return date.getFullYear() + '-' +
-      String(date.getMonth() + 1).padStart(2, '0') + '-' +
-      String(date.getDate()).padStart(2, '0') + 'T' +
-      String(date.getHours()).padStart(2, '0') + ':' +
-      String(date.getMinutes()).padStart(2, '0');
-  }
-
-  function nextHourValue() {
-    var date = new Date();
-    date.setMinutes(0, 0, 0);
-    date.setHours(date.getHours() + 1);
-    return dateTimeLocalValue(date);
-  }
-
-  function startOfToday() {
-    var date = new Date();
-    date.setHours(0, 0, 0, 0);
-    return date;
-  }
-
-  function relativeDay(value) {
-    var date = parseDate(value);
-    if (!date) return '日期未设置';
-    var today = new Date();
-    today.setHours(0, 0, 0, 0);
-    var target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    var diff = Math.round((target.getTime() - today.getTime()) / 86400000);
-    if (diff === 0) return '今天';
-    if (diff === 1) return '明天';
-    if (diff === 2) return '后天';
-    return fmtDateFromDate(date);
-  }
-
-  function greeting() {
-    var hour = new Date().getHours();
-    if (hour < 6) return '夜深了';
-    if (hour < 12) return '上午好';
-    if (hour < 18) return '下午好';
-    return '晚上好';
-  }
-
-  function timeValue(value, fallback) {
-    var date = parseDate(value);
-    return date ? date.getTime() : fallback;
-  }
-
-  function byUpdatedDesc(a, b) {
-    return timeValue(b.updatedAt, 0) - timeValue(a.updatedAt, 0);
-  }
-
-  function byAppliedDesc(a, b) {
-    return timeValue(b.appliedAt, 0) - timeValue(a.appliedAt, 0);
-  }
-
-  function byCompany(a, b) {
-    return String(a.company || '').localeCompare(String(b.company || ''), 'zh-Hans-CN');
-  }
-
-  function splitLines(value) {
-    return String(value || '')
-      .split('\n')
-      .map(function (line) { return line.trim(); })
-      .filter(Boolean);
-  }
+  /* ---------- 基础工具：已拆分至 assets/lib/format.js ---------- */
 
   function outcomeLabel(outcome) {
     return OUTCOME_LABELS[outcome] || '';
