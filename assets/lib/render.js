@@ -38,7 +38,14 @@ function applyProps(el, props) {
       el.addEventListener(key.slice(2).toLowerCase(), value);
       return;
     }
-    if (key === 'hidden' || key === 'disabled' || key === 'checked' || key === 'selected' || key === 'required') {
+    /* 手写的 <option selected> 是属性与选中状态同时成立；
+       这里两样都写，生成的 DOM 才与手写 HTML 完全一致。 */
+    if (key === 'selected') {
+      el.selected = Boolean(value);
+      if (value === true) el.setAttribute('selected', '');
+      return;
+    }
+    if (key === 'hidden' || key === 'disabled' || key === 'checked' || key === 'required') {
       el[key] = Boolean(value);
       return;
     }

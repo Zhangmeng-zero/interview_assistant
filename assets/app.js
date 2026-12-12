@@ -46,6 +46,13 @@ import { h, frag, mount } from './lib/render.js';
     return [key, STATUS_LABELS[key]];
   });
 
+  var JOB_SORTS = [
+    ['updated', '最近更新'],
+    ['applied', '投递日期'],
+    ['next', '下一项安排'],
+    ['company', '公司名称']
+  ];
+
   var OUTCOME_OPTIONS = [['', '请选择结果']].concat(OUTCOME_ORDER.map(function (key) {
     return [key, OUTCOME_LABELS[key]];
   }));
@@ -798,18 +805,24 @@ import { h, frag, mount } from './lib/render.js';
     /* ---------- 页面骨架 ---------- */
 
     function statusFilterButtons(counts) {
-      var buttons = [
-        '<button class="filter" type="button" data-action="filter-status" data-status="all" aria-pressed="' +
-          (ui.statuses.size === 0 ? 'true' : 'false') + '">全部 <span class="filter-count" data-count="all">' + counts.all + '</span></button>'
-      ];
-      STATUS_ORDER.forEach(function (key) {
-        buttons.push(
-          '<button class="filter" type="button" data-action="filter-status" data-status="' + key + '" aria-pressed="' +
-          (ui.statuses.has(key) ? 'true' : 'false') + '">' +
-          esc(STATUS_LABELS[key]) + ' <span class="filter-count" data-count="' + key + '">' + counts[key] + '</span></button>'
-        );
-      });
-      return buttons.join('');
+      return frag(
+        h('button', {
+          class: 'filter',
+          type: 'button',
+          'data-action': 'filter-status',
+          'data-status': 'all',
+          'aria-pressed': String(ui.statuses.size === 0)
+        }, '全部 ', h('span', { class: 'filter-count', 'data-count': 'all' }, counts.all)),
+        STATUS_ORDER.map(function (key) {
+          return h('button', {
+            class: 'filter',
+            type: 'button',
+            'data-action': 'filter-status',
+            'data-status': key,
+            'aria-pressed': String(ui.statuses.has(key))
+          }, STATUS_LABELS[key] + ' ', h('span', { class: 'filter-count', 'data-count': key }, counts[key]));
+        })
+      );
     }
 
     function bandSubtitle(state, counts) {
@@ -819,84 +832,106 @@ import { h, frag, mount } from './lib/render.js';
         counts.expired + ' 个已失效。搜索和筛选只作用于本页数据。';
     }
 
+function jobToolbar(counts) {
+      return h('section', { class: 'toolbar jobs-toolbar', 'aria-labelledby': 'job-toolbar-title' },
+        h('h2', { class: 'sr-only', id: 'job-toolbar-title' }, '搜索、筛选和排序岗位'),
+        h('div', { class: 'toolbar-top' },
+          h('div', { class: 'field field--search' },
+            h('label', { class: 'field-label', for: 'job-search' }, '搜索职位、公司、地点或备注'),
+            h('input', {
+              class: 'input',
+              id: 'job-search',
+              type: 'search',
+              placeholder: '例如：Agent、星澜智能、上海',
+              value: ui.query,
+              autocomplete: 'off'
+            })
+          ),
+          h('div', { class: 'toolbar-controls' },
+            h('label', { class: 'compact-field' },
+              h('span', { class: 'field-label' }, '排序'),
+              h('select', { class: 'input input--compact', id: 'job-sort' },
+                JOB_SORTS.map(function (item) {
+                  return h('option', { value: item[0], selected: ui.sort === item[0] }, item[1]);
+                })
+              )
+            ),
+            h('div', { class: 'segmented', role: 'group', 'aria-label': '切换视图' },
+              h('button', { type: 'button', 'data-action': 'set-view', 'data-view': 'list', 'aria-pressed': String(ui.view === 'list') }, '列表'),
+              h('button', { type: 'button', 'data-action': 'set-view', 'data-view': 'board', 'aria-pressed': String(ui.view === 'board') }, '看板')
+            ),
+            h('button', { class: 'btn btn-primary', type: 'button', id: 'job-add-btn', 'data-action': 'add-job' }, '添加岗位')
+          )
+        ),
+        h('div', { class: 'field field--filters' },
+          h('span', { class: 'field-label', id: 'status-label' }, '按状态筛选，可多选'),
+          h('div', { class: 'filters', role: 'group', 'aria-labelledby': 'status-label' }, statusFilterButtons(counts))
+        )
+      );
+    }
+
+    /* 列表与看板的骨架，里面的内容仍由 paintList / paintBoard 后续填充 */
+    function jobListShell() {
+      return h('section', { 'aria-labelledby': 'jobs-list-title' },
+        h('div', { class: 'section-head' },
+          h('h2', { class: 'section-title', id: 'jobs-list-title' }, '岗位列表'),
+          h('p', { class: 'count-line', 'aria-live': 'polite' },
+            '显示 ', h('span', { class: 'num', id: 'job-visible-count' }, '0'), ' 个岗位',
+            h('span', { id: 'job-count-suffix' })
+          )
+        ),
+        h('ul', { class: 'record-list job-list', id: 'job-list' }),
+        h('div', { id: 'job-empty', class: 'empty-wrap', hidden: true })
+      );
+    }
+
+    function jobBoardShell() {
+      return h('section', { 'aria-labelledby': 'jobs-board-title' },
+        h('div', { class: 'section-head' },
+          h('h2', { class: 'section-title', id: 'jobs-board-title' }, '岗位看板'),
+          h('p', { class: 'count-line', 'aria-live': 'polite' },
+            '显示 ', h('span', { class: 'num', id: 'job-visible-count' }, '0'), ' 个岗位'
+          )
+        ),
+        h('div', { class: 'board-scroll' }, h('div', { class: 'board', id: 'job-board' })),
+        h('div', { id: 'board-empty', class: 'empty-wrap', hidden: true })
+      );
+    }
+
     function render() {
       var state = Data.getState();
       var counts = statusCounts(baseJobs(state));
 
-      root.innerHTML = [
-        '<section class="sky-band" aria-labelledby="jobs-title">',
-        '  <div class="clouds" aria-hidden="true"><i class="cloud cloud-1"></i><i class="cloud cloud-2"></i><i class="cloud cloud-3"></i></div>',
-        '  <div class="band-top">',
-        '    <p class="band-date">共 ' + state.jobs.length + ' 个岗位</p>',
-        '    <span class="demo-tag">' + esc(storageTag()) + '</span>',
-        '  </div>',
-        '  <div class="band-bottom">',
-        '    <h1 class="band-title" id="jobs-title">岗位求职</h1>',
-        '    <p class="band-sub">' + esc(bandSubtitle(state, counts)) + '</p>',
-        '  </div>',
-        '</section>',
+      mount(root, frag(
+        h('section', { class: 'sky-band', 'aria-labelledby': 'jobs-title' },
+          h('div', { class: 'clouds', 'aria-hidden': 'true' },
+            h('i', { class: 'cloud cloud-1' }),
+            h('i', { class: 'cloud cloud-2' }),
+            h('i', { class: 'cloud cloud-3' })
+          ),
+          h('div', { class: 'band-top' },
+            h('p', { class: 'band-date' }, '共 ' + state.jobs.length + ' 个岗位'),
+            h('span', { class: 'demo-tag' }, storageTag())
+          ),
+          h('div', { class: 'band-bottom' },
+            h('h1', { class: 'band-title', id: 'jobs-title' }, '岗位求职'),
+            h('p', { class: 'band-sub' }, bandSubtitle(state, counts))
+          )
+        ),
 
-        '<div id="expiry-banner" class="notice-wrap" hidden></div>',
+        h('div', { id: 'expiry-banner', class: 'notice-wrap', hidden: true }),
 
-        '<section class="toolbar jobs-toolbar" aria-labelledby="job-toolbar-title">',
-        '  <h2 class="sr-only" id="job-toolbar-title">搜索、筛选和排序岗位</h2>',
-        '  <div class="toolbar-top">',
-        '    <div class="field field--search">',
-        '      <label class="field-label" for="job-search">搜索职位、公司、地点或备注</label>',
-        '      <input class="input" id="job-search" type="search" placeholder="例如：Agent、星澜智能、上海" value="' + esc(ui.query) + '" autocomplete="off">',
-        '    </div>',
-        '    <div class="toolbar-controls">',
-        '      <label class="compact-field">',
-        '        <span class="field-label">排序</span>',
-        '        <select class="input input--compact" id="job-sort">',
-        '          <option value="updated"' + (ui.sort === 'updated' ? ' selected' : '') + '>最近更新</option>',
-        '          <option value="applied"' + (ui.sort === 'applied' ? ' selected' : '') + '>投递日期</option>',
-        '          <option value="next"' + (ui.sort === 'next' ? ' selected' : '') + '>下一项安排</option>',
-        '          <option value="company"' + (ui.sort === 'company' ? ' selected' : '') + '>公司名称</option>',
-        '        </select>',
-        '      </label>',
-        '      <div class="segmented" role="group" aria-label="切换视图">',
-        '        <button type="button" data-action="set-view" data-view="list" aria-pressed="' + (ui.view === 'list') + '">列表</button>',
-        '        <button type="button" data-action="set-view" data-view="board" aria-pressed="' + (ui.view === 'board') + '">看板</button>',
-        '      </div>',
-        '      <button class="btn btn-primary" type="button" id="job-add-btn" data-action="add-job">添加岗位</button>',
-        '    </div>',
-        '  </div>',
-        '  <div class="field field--filters">',
-        '    <span class="field-label" id="status-label">按状态筛选，可多选</span>',
-        '    <div class="filters" role="group" aria-labelledby="status-label">' + statusFilterButtons(counts) + '</div>',
-        '  </div>',
-        '</section>',
+        jobToolbar(counts),
 
-        '<section class="stats-card" aria-labelledby="stats-title">',
-        '  <h2 class="sr-only" id="stats-title">岗位统计</h2>',
-        '  <div id="stats-panel"></div>',
-        '</section>',
+        h('section', { class: 'stats-card', 'aria-labelledby': 'stats-title' },
+          h('h2', { class: 'sr-only', id: 'stats-title' }, '岗位统计'),
+          h('div', { id: 'stats-panel' })
+        ),
 
-        ui.view === 'list'
-          ? [
-              '<section aria-labelledby="jobs-list-title">',
-              '  <div class="section-head">',
-              '    <h2 class="section-title" id="jobs-list-title">岗位列表</h2>',
-              '    <p class="count-line" aria-live="polite">显示 <span class="num" id="job-visible-count">0</span> 个岗位<span id="job-count-suffix"></span></p>',
-              '  </div>',
-              '  <ul class="record-list job-list" id="job-list"></ul>',
-              '  <div id="job-empty" class="empty-wrap" hidden></div>',
-              '</section>'
-            ].join('')
-          : [
-              '<section aria-labelledby="jobs-board-title">',
-              '  <div class="section-head">',
-              '    <h2 class="section-title" id="jobs-board-title">岗位看板</h2>',
-              '    <p class="count-line" aria-live="polite">显示 <span class="num" id="job-visible-count">0</span> 个岗位</p>',
-              '  </div>',
-              '  <div class="board-scroll"><div class="board" id="job-board"></div></div>',
-              '  <div id="board-empty" class="empty-wrap" hidden></div>',
-              '</section>'
-            ].join(''),
+        ui.view === 'list' ? jobListShell() : jobBoardShell(),
 
-        '<p class="page-foot">' + esc(localNote()) + '</p>'
-      ].join('');
+        h('p', { class: 'page-foot' }, localNote())
+      ));
 
       paintAll();
       if (ui.drawerId) {
