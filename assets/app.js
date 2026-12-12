@@ -1502,6 +1502,31 @@ function infoItem(label, value) {
       );
     }
 
+    function timelineItem(event) {
+      return h('li', { class: 'tl-item ' + eventClass(event.type) },
+        h('span', { class: 'tl-date num' }, fmtShortDT(event.at)),
+        h('span', { class: 'tl-body' },
+          h('span', { class: 'tl-text' }, event.text),
+          h('span', { class: 'tl-meta' },
+            eventTypeLabel(event.type),
+            event.source === 'system'
+              ? frag(' · ', h('span', { class: 'source-tag' }, '系统'))
+              : null
+          )
+        ),
+        event.type === 'followup'
+          ? h('button', { class: 'link-action danger tl-delete', type: 'button', 'data-action': 'delete-followup', 'data-event-id': event.id }, '删除')
+          : null
+      );
+    }
+
+    function timelineView(events) {
+      if (!events.length) {
+        return h('li', { class: 'drawer-empty' }, '还没有时间线记录。');
+      }
+      return frag(events.map(timelineItem));
+    }
+
     function roundsView(roundList) {
       if (!roundList.length) {
         return h('p', { class: 'drawer-empty' }, '还没有面试记录。添加第一轮面试后，岗位会自动进入“面试中”。');
@@ -1526,23 +1551,6 @@ function infoItem(label, value) {
       });
       var timelineOpen = ui.timelineOpen.has(job.id);
       var shownEvents = timelineOpen ? events : events.slice(0, 5);
-      var timelineHTML = shownEvents.length
-        ? shownEvents.map(function (event) {
-            return [
-              '<li class="tl-item ' + eventClass(event.type) + '">',
-              '  <span class="tl-date num">' + esc(fmtShortDT(event.at)) + '</span>',
-              '  <span class="tl-body">',
-              '    <span class="tl-text">' + esc(event.text) + '</span>',
-              '    <span class="tl-meta">' + esc(eventTypeLabel(event.type)) +
-                (event.source === 'system' ? ' · <span class="source-tag">系统</span>' : '') + '</span>',
-              '  </span>',
-              event.type === 'followup'
-                ? '<button class="link-action danger tl-delete" type="button" data-action="delete-followup" data-event-id="' + esc(event.id) + '">删除</button>'
-                : '',
-              '</li>'
-            ].join('');
-          }).join('')
-        : '<li class="drawer-empty">还没有时间线记录。</li>';
 
       var followUp = job.followUpAt
         ? frag(fmtFullDT(job.followUpAt),
@@ -1672,7 +1680,7 @@ function infoItem(label, value) {
                 ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'add-followup' }, '记录跟进')
                 : null
             ),
-            h('ol', { class: 'tl-list' }, rawNode(timelineHTML)),
+            h('ol', { class: 'tl-list' }, timelineView(shownEvents)),
             events.length > 5
               ? h('button', { class: 'link-action', type: 'button', 'data-action': 'toggle-timeline' },
                   timelineOpen ? '收起时间线' : '展开全部（共 ' + events.length + ' 条）')
