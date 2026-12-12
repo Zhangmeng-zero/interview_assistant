@@ -473,23 +473,38 @@ import { h, frag, mount } from './lib/render.js';
 
   /* ---------- 表单控件：已拆分至 assets/ui/form.js ---------- */
 
-  function emptyMarkup(options) {
+  /* 把一段 HTML 字符串转成节点。只喂静态片段（图标、徽标、A4 文稿），
+     用户输入一律走文本节点，不进这里。 */
+  function rawNode(htmlText) {
+    var tpl = document.createElement('template');
+    tpl.innerHTML = htmlText;
+    return tpl.content;
+  }
+
+  /* 空状态：唯一实现是节点版 emptyView。
+     标题和说明里的用户数据（关键词、主题名）作为文本节点交给浏览器，不用再手写 esc。 */
+  function emptyView(options) {
     var actions = options.actions || (options.action ? [options.action] : []);
-    var actionHTML = actions.length
-      ? '<div class="empty-actions">' + actions.map(function (action) {
-          return action.href
-            ? '<a class="btn btn-quiet" href="' + esc(action.href) + '">' + esc(action.label) + '</a>'
-            : '<button class="btn btn-quiet" type="button" data-action="' + esc(action.action) + '"' + (action.id ? ' data-id="' + esc(action.id) + '"' : '') + '>' + esc(action.label) + '</button>';
-        }).join('') + '</div>'
-      : '';
-    return [
-      '<div class="empty">',
-      ICONS[options.icon || 'search'],
-      '<h3 class="empty-title">' + esc(options.title) + '</h3>',
-      '<p class="empty-text">' + esc(options.text) + '</p>',
-      actionHTML,
-      '</div>'
-    ].join('');
+    return h('div', { class: 'empty' },
+      rawNode(ICONS[options.icon || 'search']),
+      h('h3', { class: 'empty-title' }, options.title),
+      h('p', { class: 'empty-text' }, options.text),
+      actions.length
+        ? h('div', { class: 'empty-actions' }, actions.map(function (action) {
+            return action.href
+              ? h('a', { class: 'btn btn-quiet', href: action.href }, action.label)
+              : h('button', { class: 'btn btn-quiet', type: 'button', 'data-action': action.action, 'data-id': action.id }, action.label);
+          }))
+        : null
+    );
+  }
+
+  /* 临时出口：岗位页、题库页还在用字符串拼 innerHTML，先用序列化喂给它们。
+     这两页改成 h() 之后，本函数与它的 7 处调用一并删除。 */
+  function emptyMarkup(options) {
+    var holder = document.createElement('div');
+    holder.appendChild(emptyView(options));
+    return holder.innerHTML;
   }
 
   function homeEmpty(title, text, href, label) {
@@ -6077,26 +6092,18 @@ function filterButtons(counts) {
       }));
     }
 
-/* 临时桥：把仍是字符串的片段（空状态、A4 简历文档、徽标）挂进元素树。
-       等这些片段也改成 h() 之后一并删除。 */
-    function rawNode(htmlText) {
-      var tpl = document.createElement('template');
-      tpl.innerHTML = htmlText;
-      return tpl.content;
-    }
-
-    function previewView(resume) {
+function previewView(resume) {
       if (!resume) {
         return h('section', { class: 'preview-card', 'aria-labelledby': 'preview-title' },
           h('div', { class: 'card-head' },
             h('h2', { class: 'card-title', id: 'preview-title' }, '版本预览')
           ),
-          rawNode(emptyMarkup({
+          emptyView({
             icon: 'file',
             title: '还没有可预览的版本',
             text: '新建或导入一份简历后，这里会显示 A4 预览。',
             action: { action: 'add-resume', label: '新建版本' }
-          }))
+          })
         );
       }
 
@@ -6176,12 +6183,12 @@ function filterButtons(counts) {
         ),
         archived ? h('p', { class: 'archived-note' }, '已归档版本只读；恢复为草稿后才能编辑。') : null,
         empty
-          ? rawNode(emptyMarkup({
+          ? emptyView({
               icon: 'file',
               title: '这个版本还没有内容',
               text: '点「编辑版本」填写基本信息，预览会立即生成。',
               action: { action: 'edit-resume', label: '编辑版本', id: resume.id }
-            }))
+            })
           : h('div', { class: 'preview-shell' }, rawNode(resumeDocHTML(resume))),
         h('p', { class: 'inline-demo' }, '预览内容随保存同步更新，数据只保存在当前浏览器。')
       );
@@ -6206,18 +6213,18 @@ function mainShellHTML() {
               visible.length
                 ? listView(visible)
                 : frag(
-                    rawNode(emptyMarkup({
+                    emptyView({
                       icon: 'search',
                       title: '没有找到匹配的版本',
                       text: '可以换个关键词，或清除搜索和标签筛选。',
                       action: { action: 'clear-resume-filters', label: '清除筛选' }
-                    })),
+                    }),
                     ui.selectedId ? h('p', { class: 'resume-filter-note' }, '当前预览的版本不在筛选结果中。') : null
                   )
             ),
             h('section', { id: 'resume-preview-region' }, previewView(selectedResume(stateNow)))
           )
-        : rawNode(emptyMarkup({
+        : emptyView({
             icon: 'file',
             title: '还没有简历版本',
             text: '新建一个版本，或从 JSON、Markdown、PDF 导入一份现有简历。',
@@ -6225,7 +6232,7 @@ function mainShellHTML() {
               { action: 'add-resume', label: '新建版本' },
               { action: 'import-resume', label: '导入简历' }
             ]
-          }));
+          });
 
       var exportItem = function (action, label) {
         return h('button', { type: 'button', 'data-action': action, disabled: !hasResumes }, label);
@@ -6328,12 +6335,15 @@ function mainShellHTML() {
         if (visible.length) {
           mount(region, listView(visible));
         } else {
-          region.innerHTML = emptyMarkup({
-            icon: 'search',
-            title: '没有找到匹配的版本',
-            text: '可以换个关键词，或清除搜索和标签筛选。',
-            action: { action: 'clear-resume-filters', label: '清除筛选' }
-          }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '');
+          mount(region, frag(
+            emptyView({
+              icon: 'search',
+              title: '没有找到匹配的版本',
+              text: '可以换个关键词，或清除搜索和标签筛选。',
+              action: { action: 'clear-resume-filters', label: '清除筛选' }
+            }),
+            ui.selectedId ? h('p', { class: 'resume-filter-note' }, '当前预览的版本不在筛选结果中。') : null
+          ));
         }
       }
       var counts = resumeTagCounts(stateNow.resumes, ui.query);
