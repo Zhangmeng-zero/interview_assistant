@@ -479,7 +479,7 @@ import { h, frag, mount } from './lib/render.js';
       ? '<div class="empty-actions">' + actions.map(function (action) {
           return action.href
             ? '<a class="btn btn-quiet" href="' + esc(action.href) + '">' + esc(action.label) + '</a>'
-            : '<button class="btn btn-quiet" type="button" data-action="' + esc(action.action) + '">' + esc(action.label) + '</button>';
+            : '<button class="btn btn-quiet" type="button" data-action="' + esc(action.action) + '"' + (action.id ? ' data-id="' + esc(action.id) + '"' : '') + '>' + esc(action.label) + '</button>';
         }).join('') + '</div>'
       : '';
     return [
@@ -6068,15 +6068,29 @@ import { h, frag, mount } from './lib/render.js';
       }).join('');
     }
 
-    function previewHTML(resume) {
+/* 临时桥：把仍是字符串的片段（空状态、A4 简历文档、徽标）挂进元素树。
+       等这些片段也改成 h() 之后一并删除。 */
+    function rawNode(htmlText) {
+      var tpl = document.createElement('template');
+      tpl.innerHTML = htmlText;
+      return tpl.content;
+    }
+
+    function previewView(resume) {
       if (!resume) {
-        return [
-          '<section class="preview-card" aria-labelledby="preview-title">',
-          '  <div class="card-head"><h2 class="card-title" id="preview-title">版本预览</h2></div>',
-          emptyMarkup({ icon: 'file', title: '还没有可预览的版本', text: '新建或导入一份简历后，这里会显示 A4 预览。', action: { action: 'add-resume', label: '新建版本' } }),
-          '</section>'
-        ].join('');
+        return h('section', { class: 'preview-card', 'aria-labelledby': 'preview-title' },
+          h('div', { class: 'card-head' },
+            h('h2', { class: 'card-title', id: 'preview-title' }, '版本预览')
+          ),
+          rawNode(emptyMarkup({
+            icon: 'file',
+            title: '还没有可预览的版本',
+            text: '新建或导入一份简历后，这里会显示 A4 预览。',
+            action: { action: 'add-resume', label: '新建版本' }
+          }))
+        );
       }
+
       var archived = resume.tag === '已归档';
       var canDefault = !archived && !resumeHasPlaceholder(resume) && resume.tag !== '默认版本';
       var canArchive = !archived && resume.tag !== '默认版本';
@@ -6085,38 +6099,83 @@ import { h, frag, mount } from './lib/render.js';
         : (resumeHasPlaceholder(resume) ? '请先填写姓名和求职岗位。' : (resume.tag === '默认版本' ? '当前已是默认版本。' : ''));
       var archiveTitle = resume.tag === '默认版本' ? '默认版本不能归档，请先将其他版本设为默认。' : '';
       var empty = !resumeHasContent(resume);
-      return [
-        '<section class="preview-card" aria-labelledby="preview-title">',
-        '  <div class="card-head preview-head">',
-        '    <div><h2 class="card-title" id="preview-title">版本预览</h2><p class="card-note">更新于 ' + esc(fmtShort(resume.updatedAt)) + ' · 完整度 ' + resumeCompleteness(resume) + '/5 · 预计约 ' + estimateResumePages(resume) + ' 页</p></div>',
-        '    <div class="preview-tools">',
-        resumeTagBadge(resume.tag),
-        '      <button class="btn btn-quiet btn-small" type="button" data-action="edit-resume" data-id="' + esc(resume.id) + '"' + (archived ? ' disabled title="已归档版本，恢复为草稿后才能编辑"' : '') + '>编辑版本</button>',
-        '      <button class="btn btn-quiet btn-small" type="button" data-action="export-pdf" data-id="' + esc(resume.id) + '">导出 PDF</button>',
-        '      <details class="resume-menu">',
-        '        <summary class="btn btn-quiet btn-small">更多</summary>',
-        '        <div class="resume-menu-body">',
-        '          <button type="button" data-action="set-default-resume" data-id="' + esc(resume.id) + '"' + (canDefault ? '' : ' disabled') + (defaultTitle ? ' title="' + esc(defaultTitle) + '"' : '') + '>设为默认版本</button>',
-        '          <button type="button" data-action="duplicate-resume" data-id="' + esc(resume.id) + '">复制版本</button>',
-        archived
-          ? '          <button type="button" data-action="restore-resume" data-id="' + esc(resume.id) + '">恢复为草稿</button>'
-          : '          <button type="button" data-action="archive-resume" data-id="' + esc(resume.id) + '"' + (canArchive ? '' : ' disabled') + (archiveTitle ? ' title="' + esc(archiveTitle) + '"' : '') + '>归档版本</button>',
-        '          <button type="button" data-action="export-md" data-id="' + esc(resume.id) + '">导出 Markdown</button>',
-        '          <button type="button" data-action="export-docx" data-id="' + esc(resume.id) + '">导出 DOCX</button>',
-        '          <button type="button" data-action="export-json" data-id="' + esc(resume.id) + '">导出 JSON</button>',
-        '          <button type="button" data-action="export-json-no-photo" data-id="' + esc(resume.id) + '">导出 JSON（不含照片）</button>',
-        '          <button type="button" class="menu-danger" data-action="delete-resume" data-id="' + esc(resume.id) + '">删除版本</button>',
-        '        </div>',
-        '      </details>',
-        '    </div>',
-        '  </div>',
-        archived ? '  <p class="archived-note">已归档版本只读；恢复为草稿后才能编辑。</p>' : '',
+
+      return h('section', { class: 'preview-card', 'aria-labelledby': 'preview-title' },
+        h('div', { class: 'card-head preview-head' },
+          h('div', null,
+            h('h2', { class: 'card-title', id: 'preview-title' }, '版本预览'),
+            h('p', { class: 'card-note' },
+              '更新于 ' + fmtShort(resume.updatedAt) + ' · 完整度 ' + resumeCompleteness(resume) + '/5 · 预计约 ' + estimateResumePages(resume) + ' 页')
+          ),
+          h('div', { class: 'preview-tools' },
+            rawNode(resumeTagBadge(resume.tag)),
+            h('button', {
+              class: 'btn btn-quiet btn-small',
+              type: 'button',
+              'data-action': 'edit-resume',
+              'data-id': resume.id,
+              disabled: archived,
+              title: archived ? '已归档版本，恢复为草稿后才能编辑' : null
+            }, '编辑版本'),
+            h('button', {
+              class: 'btn btn-quiet btn-small',
+              type: 'button',
+              'data-action': 'export-pdf',
+              'data-id': resume.id
+            }, '导出 PDF'),
+            h('details', { class: 'resume-menu' },
+              h('summary', { class: 'btn btn-quiet btn-small' }, '更多'),
+              h('div', { class: 'resume-menu-body' },
+                h('button', {
+                  type: 'button',
+                  'data-action': 'set-default-resume',
+                  'data-id': resume.id,
+                  disabled: !canDefault,
+                  title: defaultTitle || null
+                }, '设为默认版本'),
+                h('button', {
+                  type: 'button',
+                  'data-action': 'duplicate-resume',
+                  'data-id': resume.id
+                }, '复制版本'),
+                archived
+                  ? h('button', {
+                      type: 'button',
+                      'data-action': 'restore-resume',
+                      'data-id': resume.id
+                    }, '恢复为草稿')
+                  : h('button', {
+                      type: 'button',
+                      'data-action': 'archive-resume',
+                      'data-id': resume.id,
+                      disabled: !canArchive,
+                      title: archiveTitle || null
+                    }, '归档版本'),
+                h('button', { type: 'button', 'data-action': 'export-md', 'data-id': resume.id }, '导出 Markdown'),
+                h('button', { type: 'button', 'data-action': 'export-docx', 'data-id': resume.id }, '导出 DOCX'),
+                h('button', { type: 'button', 'data-action': 'export-json', 'data-id': resume.id }, '导出 JSON'),
+                h('button', { type: 'button', 'data-action': 'export-json-no-photo', 'data-id': resume.id }, '导出 JSON（不含照片）'),
+                h('button', {
+                  type: 'button',
+                  class: 'menu-danger',
+                  'data-action': 'delete-resume',
+                  'data-id': resume.id
+                }, '删除版本')
+              )
+            )
+          )
+        ),
+        archived ? h('p', { class: 'archived-note' }, '已归档版本只读；恢复为草稿后才能编辑。') : null,
         empty
-          ? emptyMarkup({ icon: 'file', title: '这个版本还没有内容', text: '点「编辑版本」填写基本信息，预览会立即生成。', action: { action: 'edit-resume', label: '编辑版本' } }).replace('data-action="edit-resume"', 'data-action="edit-resume" data-id="' + esc(resume.id) + '"')
-          : '  <div class="preview-shell">' + resumeDocHTML(resume) + '</div>',
-        '  <p class="inline-demo">预览内容随保存同步更新，数据只保存在当前浏览器。</p>',
-        '</section>'
-      ].join('');
+          ? rawNode(emptyMarkup({
+              icon: 'file',
+              title: '这个版本还没有内容',
+              text: '点「编辑版本」填写基本信息，预览会立即生成。',
+              action: { action: 'edit-resume', label: '编辑版本', id: resume.id }
+            }))
+          : h('div', { class: 'preview-shell' }, rawNode(resumeDocHTML(resume))),
+        h('p', { class: 'inline-demo' }, '预览内容随保存同步更新，数据只保存在当前浏览器。')
+      );
     }
 
     function mainShellHTML() {
@@ -6146,7 +6205,7 @@ import { h, frag, mount } from './lib/render.js';
         content = [
           '<div class="resume-grid">',
           '  <section id="resume-list-region" aria-labelledby="version-title">' + (visible.length ? '' : emptyMarkup({ icon: 'search', title: '没有找到匹配的版本', text: '可以换个关键词，或清除搜索和标签筛选。', action: { action: 'clear-resume-filters', label: '清除筛选' } }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '')) + '</section>',
-          '  <section id="resume-preview-region">' + previewHTML(selectedResume(stateNow)) + '</section>',
+          '  <section id="resume-preview-region"></section>',
           '</div>'
         ].join('');
       }
@@ -6201,6 +6260,8 @@ import { h, frag, mount } from './lib/render.js';
         '<p class="page-foot">' + esc(localNote()) + ' 简历导入导出文件只在本地处理，不会上传。</p>'
       ].join('');
 
+      var previewRegionNode = document.getElementById('resume-preview-region');
+      if (previewRegionNode) mount(previewRegionNode, previewView(selectedResume(stateNow)));
       if (visible.length) {
         mount(document.getElementById('resume-list-region'), listView(visible));
       }
@@ -6256,7 +6317,7 @@ import { h, frag, mount } from './lib/render.js';
       }
       var previewRegion = document.getElementById('resume-preview-region');
       if (previewRegion) {
-        previewRegion.innerHTML = previewHTML(selectedResume(stateNow));
+        mount(previewRegion, previewView(selectedResume(stateNow)));
       }
       var live = document.getElementById('resume-live');
       var selected = selectedResume(stateNow);
