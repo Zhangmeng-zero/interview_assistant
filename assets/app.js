@@ -16,6 +16,8 @@ import {
   inputField, selectField, textareaField, checkboxField
 } from './ui/form.js';
 
+import { h, frag, mount } from './lib/render.js';
+
 (function () {
   'use strict';
 
@@ -6014,30 +6016,49 @@ import {
       return stateNow.resumes.find(function (item) { return item.id === ui.selectedId; }) || null;
     }
 
-    function listCardHTML(resume) {
-      var basics = resumeBasics(resume);
-      var pressed = resume.id === ui.selectedId;
-      var archived = resume.tag === '已归档';
-      return [
-        '<button class="version' + (archived ? ' version--archived' : '') + '" type="button" data-action="select-resume" data-id="' + esc(resume.id) + '" aria-pressed="' + pressed + '">',
-        '  <span class="version-top"><span class="version-name">' + esc(resume.name) + '</span>' + resumeTagBadge(resume.tag) + '</span>',
-        '  <span class="version-meta">',
-        '    <span>目标岗位：' + esc(basics.targetRole || RESUME_EMPTY_TARGET) + '</span>',
-        '    <span>' + esc(fmtShort(resume.updatedAt)) + '更新 · ' + esc(resumeCountText(resume)) + '</span>',
-        resume.source && resume.source !== 'manual'
-          ? '    <span class="version-source">' + resumeSourceBadge(resume) + '</span>'
-          : '',
-        '  </span>',
-        '</button>'
-      ].join('');
+    function badgeNode(text, tone) {
+      return h('span', { class: 'badge ' + tone }, text || '草稿');
     }
 
-    function listHTML(resumes) {
-      return [
-        '<div class="section-head"><h2 class="section-title" id="version-title">简历版本</h2><p class="count-line" id="resume-visible-count">显示 ' + resumes.length + ' 个版本</p></div>',
-        '<div class="version-list" role="group" aria-label="简历版本列表">' + resumes.map(listCardHTML).join('') + '</div>',
-        '<p class="resume-filter-note" id="resume-filter-note" hidden></p>'
-      ].join('');
+    function sourceBadgeNode(source) {
+      return h('span', { class: 'badge badge-neutral' }, source === 'duplicate' ? '副本' : '导入');
+    }
+
+    function listCard(resume) {
+      var basics = resumeBasics(resume);
+      var archived = resume.tag === '已归档';
+      return h('button', {
+        class: 'version' + (archived ? ' version--archived' : ''),
+        type: 'button',
+        'data-action': 'select-resume',
+        'data-id': resume.id,
+        'aria-pressed': String(resume.id === ui.selectedId)
+      },
+        h('span', { class: 'version-top' },
+          h('span', { class: 'version-name' }, resume.name),
+          badgeNode(resume.tag, RESUME_TAG_BADGE[resume.tag] || 'badge-neutral')
+        ),
+        h('span', { class: 'version-meta' },
+          h('span', null, '目标岗位：' + (basics.targetRole || RESUME_EMPTY_TARGET)),
+          h('span', null, fmtShort(resume.updatedAt) + '更新 · ' + resumeCountText(resume)),
+          resume.source && resume.source !== 'manual'
+            ? h('span', { class: 'version-source' }, sourceBadgeNode(resume.source))
+            : null
+        )
+      );
+    }
+
+    function listView(resumes) {
+      return frag(
+        h('div', { class: 'section-head' },
+          h('h2', { class: 'section-title', id: 'version-title' }, '简历版本'),
+          h('p', { class: 'count-line', id: 'resume-visible-count' }, '显示 ' + resumes.length + ' 个版本')
+        ),
+        h('div', { class: 'version-list', role: 'group', 'aria-label': '简历版本列表' },
+          resumes.map(listCard)
+        ),
+        h('p', { class: 'resume-filter-note', id: 'resume-filter-note', hidden: true })
+      );
     }
 
     function filterButtonsHTML(counts) {
@@ -6124,7 +6145,7 @@ import {
       } else {
         content = [
           '<div class="resume-grid">',
-          '  <section id="resume-list-region" aria-labelledby="version-title">' + (visible.length ? listHTML(visible) : emptyMarkup({ icon: 'search', title: '没有找到匹配的版本', text: '可以换个关键词，或清除搜索和标签筛选。', action: { action: 'clear-resume-filters', label: '清除筛选' } }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '')) + '</section>',
+          '  <section id="resume-list-region" aria-labelledby="version-title">' + (visible.length ? '' : emptyMarkup({ icon: 'search', title: '没有找到匹配的版本', text: '可以换个关键词，或清除搜索和标签筛选。', action: { action: 'clear-resume-filters', label: '清除筛选' } }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '')) + '</section>',
           '  <section id="resume-preview-region">' + previewHTML(selectedResume(stateNow)) + '</section>',
           '</div>'
         ].join('');
@@ -6180,6 +6201,10 @@ import {
         '<p class="page-foot">' + esc(localNote()) + ' 简历导入导出文件只在本地处理，不会上传。</p>'
       ].join('');
 
+      if (visible.length) {
+        mount(document.getElementById('resume-list-region'), listView(visible));
+      }
+
       if (ui.focusId) {
         var id = ui.focusId;
         ui.focusId = null;
@@ -6203,14 +6228,16 @@ import {
       var visible = visibleResumes(stateNow);
       var region = document.getElementById('resume-list-region');
       if (region) {
-        region.innerHTML = visible.length
-          ? listHTML(visible)
-          : emptyMarkup({
-              icon: 'search',
-              title: '没有找到匹配的版本',
-              text: '可以换个关键词，或清除搜索和标签筛选。',
-              action: { action: 'clear-resume-filters', label: '清除筛选' }
-            }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '');
+        if (visible.length) {
+          mount(region, listView(visible));
+        } else {
+          region.innerHTML = emptyMarkup({
+            icon: 'search',
+            title: '没有找到匹配的版本',
+            text: '可以换个关键词，或清除搜索和标签筛选。',
+            action: { action: 'clear-resume-filters', label: '清除筛选' }
+          }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '');
+        }
       }
       var counts = resumeTagCounts(stateNow.resumes, ui.query);
       root.querySelectorAll('[data-action="filter-resume-tag"]').forEach(function (button) {
