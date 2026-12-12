@@ -1,0 +1,9 @@
+{
+  "name": "qinghe-workbench",
+  "private": true,
+  "type": "module",
+  "description": "青禾 · 求职面试助手（纯前端，无构建、无运行时依赖）",
+  "scripts": {
+    "test": "node --test"
+  }
+}
