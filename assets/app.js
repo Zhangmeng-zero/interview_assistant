@@ -12,6 +12,10 @@ import {
   nativeFieldMessage, openFormDialog, openConfirmDialog, toast
 } from './ui/dialog.js';
 
+import {
+  inputField, selectField, textareaField, checkboxField
+} from './ui/form.js';
+
 (function () {
   'use strict';
 
@@ -465,71 +469,7 @@ import {
     button.scrollIntoView({ block: 'center' });
   }
 
-  /* ---------- 表单控件 ---------- */
-
-  function inputField(label, name, value, options) {
-    options = options || {};
-    var attrs = '';
-    if (options.maxlength) attrs += ' maxlength="' + Number(options.maxlength) + '"';
-    if (options.min != null) attrs += ' min="' + esc(options.min) + '"';
-    if (options.max != null) attrs += ' max="' + esc(options.max) + '"';
-    if (options.step != null) attrs += ' step="' + esc(options.step) + '"';
-    if (options.autocomplete) attrs += ' autocomplete="' + esc(options.autocomplete) + '"';
-    if (options.disabled) attrs += ' disabled';
-    return [
-      '<label class="form-field' + (options.full ? ' form-field--full' : '') + '">',
-      '  <span class="form-label">' + esc(label) + (options.required ? '<span class="req" aria-hidden="true"> *</span>' : '') + '</span>',
-      '  <input class="input" id="f-' + esc(name) + '" name="' + esc(name) + '" type="' + esc(options.type || 'text') + '"',
-      '    value="' + esc(value == null ? '' : value) + '"',
-      options.required ? ' required' : '',
-      options.placeholder ? ' placeholder="' + esc(options.placeholder) + '"' : '',
-      attrs,
-      '>',
-      options.hint ? '  <span class="form-hint">' + esc(options.hint) + '</span>' : '',
-      '</label>'
-    ].join('');
-  }
-
-  function selectField(label, name, value, choices, extra) {
-    extra = extra || {};
-    return [
-      '<label class="form-field' + (extra.full ? ' form-field--full' : '') + '">',
-      '  <span class="form-label">' + esc(label) + (extra.required ? '<span class="req" aria-hidden="true"> *</span>' : '') + '</span>',
-      '  <select class="input" id="f-' + esc(name) + '" name="' + esc(name) + '"' + (extra.disabled ? ' disabled' : '') + '>',
-      choices.map(function (item) {
-        var selected = String(item[0]) === String(value) ? ' selected' : '';
-        return '<option value="' + esc(item[0]) + '"' + selected + '>' + esc(item[1]) + '</option>';
-      }).join(''),
-      '  </select>',
-      extra.hint ? '  <span class="form-hint">' + esc(extra.hint) + '</span>' : '',
-      '</label>'
-    ].join('');
-  }
-
-  function textareaField(label, name, value, options) {
-    options = options || {};
-    return [
-      '<label class="form-field form-field--full">',
-      '  <span class="form-label">' + esc(label) + (options.required ? '<span class="req" aria-hidden="true"> *</span>' : '') + '</span>',
-      '  <textarea class="input textarea" id="f-' + esc(name) + '" name="' + esc(name) + '" rows="' + (options.rows || 4) + '"',
-      options.required ? ' required' : '',
-      options.maxlength ? ' maxlength="' + Number(options.maxlength) + '"' : '',
-      options.placeholder ? ' placeholder="' + esc(options.placeholder) + '"' : '',
-      '>' + esc(value == null ? '' : value) + '</textarea>',
-      options.hint ? '  <span class="form-hint">' + esc(options.hint) + '</span>' : '',
-      '</label>'
-    ].join('');
-  }
-
-  function checkboxField(label, name, checked, options) {
-    options = options || {};
-    return [
-      '<label class="check-line">',
-      '  <input type="checkbox" name="' + esc(name) + '"' + (checked ? ' checked' : '') + (options.disabled ? ' disabled' : '') + '>',
-      '  <span>' + esc(label) + '</span>',
-      '</label>'
-    ].join('');
-  }
+  /* ---------- 表单控件：已拆分至 assets/ui/form.js ---------- */
 
   function emptyMarkup(options) {
     var actions = options.actions || (options.action ? [options.action] : []);
