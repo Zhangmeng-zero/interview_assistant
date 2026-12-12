@@ -1354,13 +1354,16 @@ function boardView(jobs) {
 
     function ensureDrawer() {
       if (drawerLayer) return;
-      drawerLayer = document.createElement('div');
-      drawerLayer.className = 'drawer-layer';
-      drawerLayer.hidden = true;
-      drawerLayer.innerHTML = [
-        '<div class="drawer-backdrop" data-drawer-close></div>',
-        '<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabindex="-1"></aside>'
-      ].join('');
+      drawerLayer = h('div', { class: 'drawer-layer', hidden: true },
+        h('div', { class: 'drawer-backdrop', 'data-drawer-close': true }),
+        h('aside', {
+          class: 'drawer',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': 'drawer-title',
+          tabindex: '-1'
+        })
+      );
       document.body.appendChild(drawerLayer);
       drawerEl = drawerLayer.querySelector('.drawer');
 
@@ -1431,22 +1434,25 @@ function boardView(jobs) {
         var active = document.activeElement;
         if (active && drawerEl.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
           var badges = drawerEl.querySelector('.drawer-badges');
-          if (badges) badges.innerHTML = jobStatusBadges(job);
+          if (badges) mount(badges, rawNode(jobStatusBadges(job)));
           var statusSelect = drawerEl.querySelector('[data-role="drawer-status"]');
           if (statusSelect) statusSelect.value = job.status;
           return;
         }
       }
       drawerScroll = drawerEl.scrollTop;
-      drawerEl.innerHTML = drawerHTML(job);
+      mount(drawerEl, drawerView(job));
       drawerEl.scrollTop = drawerScroll;
     }
 
-    function infoItem(label, value) {
-      return '<div class="info-item"><dt>' + esc(label) + '</dt><dd>' + value + '</dd></div>';
+function infoItem(label, value) {
+      return h('div', { class: 'info-item' },
+        h('dt', null, label),
+        h('dd', null, value)
+      );
     }
 
-    function drawerHTML(job) {
+    function drawerView(job) {
       var statusChoices = STATUS_ORDER.filter(function (key) {
         return key !== 'expired' || job.status === 'applied' || job.status === 'expired';
       }).map(function (key) {
@@ -1509,122 +1515,163 @@ function boardView(jobs) {
         : '<li class="drawer-empty">还没有时间线记录。</li>';
 
       var followUp = job.followUpAt
-        ? esc(fmtFullDT(job.followUpAt)) + (job.followUpNote ? '<br><span class="muted-text">' + esc(job.followUpNote) + '</span>' : '')
-        : '<span class="muted-text">未安排</span>';
+        ? frag(fmtFullDT(job.followUpAt),
+            job.followUpNote
+              ? frag(h('br'), h('span', { class: 'muted-text' }, job.followUpNote))
+              : null)
+        : h('span', { class: 'muted-text' }, '未安排');
 
       var contact = job.contact && (job.contact.name || job.contact.info)
-        ? [
-            esc(job.contact.name || '未填写姓名'),
-            job.contact.role ? '<span class="muted-text">' + esc(job.contact.role) + '</span>' : '',
-            job.contact.info ? '<br><span class="muted-text">' + esc(job.contact.info) + '</span>' : ''
-          ].join(' ')
-        : '<span class="muted-text">还没有填写联系人</span>';
+        ? frag(
+            job.contact.name || '未填写姓名',
+            ' ',
+            job.contact.role ? h('span', { class: 'muted-text' }, job.contact.role) : '',
+            ' ',
+            job.contact.info
+              ? frag(h('br'), h('span', { class: 'muted-text' }, job.contact.info))
+              : ''
+          )
+        : h('span', { class: 'muted-text' }, '还没有填写联系人');
 
       var url = job.url && /^https?:\/\//i.test(job.url)
-        ? '<a href="' + esc(job.url) + '" target="_blank" rel="noopener noreferrer">打开岗位链接</a>'
-        : (job.url ? esc(job.url) + ' <span class="muted-text">（链接格式不支持打开）</span>' : '<span class="muted-text">未填写</span>');
+        ? h('a', { href: job.url, target: '_blank', rel: 'noopener noreferrer' }, '打开岗位链接')
+        : (job.url
+            ? frag(job.url, ' ', h('span', { class: 'muted-text' }, '（链接格式不支持打开）'))
+            : h('span', { class: 'muted-text' }, '未填写'));
 
-      var statusControl = [
-        '<label class="drawer-status">',
-        '  <span class="sr-only">修改岗位状态</span>',
-        '  <select class="input input--compact" data-role="drawer-status" aria-label="修改岗位状态">',
-        statusChoices.map(function (choice) {
-          return '<option value="' + choice[0] + '"' + (choice[0] === job.status ? ' selected' : '') + '>' + esc(choice[1]) + '</option>';
-        }).join(''),
-        '  </select>',
-        '</label>'
-      ].join('');
+      var statusControl = h('label', { class: 'drawer-status' },
+        h('span', { class: 'sr-only' }, '修改岗位状态'),
+        h('select', { class: 'input input--compact', 'data-role': 'drawer-status', 'aria-label': '修改岗位状态' },
+          statusChoices.map(function (choice) {
+            return h('option', { value: choice[0], selected: choice[0] === job.status }, choice[1]);
+          })
+        )
+      );
 
       var outcomeRow = job.status === 'closed'
-        ? infoItem('结果', outcomeBadge(job.outcome) + ' <button class="link-action" type="button" data-action="edit-outcome">修改</button>')
-        : '';
+        ? infoItem('结果', frag(
+            rawNode(outcomeBadge(job.outcome)),
+            ' ',
+            h('button', { class: 'link-action', type: 'button', 'data-action': 'edit-outcome' }, '修改')
+          ))
+        : null;
       var expiryRow = job.status === 'applied'
-        ? infoItem('失效时间', esc(fmtFullDT(job.expireAt)) + ' <span class="muted-text">（' + esc(expiryText(job)) + '）</span>')
-        : '';
+        ? infoItem('失效时间', frag(
+            fmtFullDT(job.expireAt),
+            ' ',
+            h('span', { class: 'muted-text' }, '（' + expiryText(job) + '）')
+          ))
+        : null;
       var expiredRow = job.status === 'expired' && job.expiredAt
-        ? infoItem('失效于', esc(fmtFullDT(job.expiredAt)))
-        : '';
+        ? infoItem('失效于', fmtFullDT(job.expiredAt))
+        : null;
 
-      return [
-        '<div class="drawer-head">',
-        '  <div class="drawer-head-main">',
-        '    <p class="drawer-eyebrow">' + esc(job.company || '未填写公司') + '</p>',
-        '    <h2 class="drawer-title" id="drawer-title">' + esc(job.title || '未填写职位') + '</h2>',
-        '    <div class="drawer-badges">' + jobStatusBadges(job) + '</div>',
-        '  </div>',
-        '  <button class="btn btn-quiet btn-small drawer-close" type="button" data-action="close-drawer"><span class="drawer-close-wide">关闭</span><span class="drawer-close-narrow">返回</span></button>',
-        '</div>',
-        '<div class="drawer-body">',
+      return frag(
+        h('div', { class: 'drawer-head' },
+          h('div', { class: 'drawer-head-main' },
+            h('p', { class: 'drawer-eyebrow' }, job.company || '未填写公司'),
+            h('h2', { class: 'drawer-title', id: 'drawer-title' }, job.title || '未填写职位'),
+            h('div', { class: 'drawer-badges' }, rawNode(jobStatusBadges(job)))
+          ),
+          h('button', { class: 'btn btn-quiet btn-small drawer-close', type: 'button', 'data-action': 'close-drawer' },
+            h('span', { class: 'drawer-close-wide' }, '关闭'),
+            h('span', { class: 'drawer-close-narrow' }, '返回')
+          )
+        ),
+        h('div', { class: 'drawer-body' },
 
-        '  <section class="drawer-section" aria-labelledby="drawer-basic">',
-        '    <div class="drawer-section-head"><h3 class="drawer-section-title" id="drawer-basic">基本信息</h3>' + statusControl + '</div>',
-        '    <dl class="info-grid">',
-        infoItem('工作地点', esc(job.location || '未填写')),
-        infoItem('薪资范围', esc(job.salary || '未填写')),
-        infoItem('投递日期', esc(fmtDate(job.appliedAt))),
-        infoItem('更新时间', esc(fmtDate(job.updatedAt))),
-        infoItem('岗位来源', esc(job.source || '未填写')),
-        infoItem('下一项安排', arrangementHTML(job)),
-        expiryRow,
-        expiredRow,
-        outcomeRow,
-        infoItem('下次跟进', followUp),
-        infoItem('联系人', contact),
-        infoItem('岗位链接', url),
-        '    </dl>',
-        '    <div class="drawer-inline-actions">',
-        '      <button class="btn btn-quiet btn-small" type="button" data-action="edit-job" data-id="' + esc(job.id) + '">编辑岗位</button>',
-        job.status !== 'closed'
-          ? '      <button class="btn btn-quiet btn-small" type="button" data-action="set-followup" data-id="' + esc(job.id) + '">' + (job.followUpAt ? '修改下次跟进' : '设置下次跟进') + '</button>'
-          : '',
-        '    </div>',
-        '  </section>',
+          h('section', { class: 'drawer-section', 'aria-labelledby': 'drawer-basic' },
+            h('div', { class: 'drawer-section-head' },
+              h('h3', { class: 'drawer-section-title', id: 'drawer-basic' }, '基本信息'),
+              statusControl
+            ),
+            h('dl', { class: 'info-grid' },
+              infoItem('工作地点', job.location || '未填写'),
+              infoItem('薪资范围', job.salary || '未填写'),
+              infoItem('投递日期', fmtDate(job.appliedAt)),
+              infoItem('更新时间', fmtDate(job.updatedAt)),
+              infoItem('岗位来源', job.source || '未填写'),
+              infoItem('下一项安排', rawNode(arrangementHTML(job))),
+              expiryRow,
+              expiredRow,
+              outcomeRow,
+              infoItem('下次跟进', followUp),
+              infoItem('联系人', contact),
+              infoItem('岗位链接', url)
+            ),
+            h('div', { class: 'drawer-inline-actions' },
+              h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'edit-job', 'data-id': job.id }, '编辑岗位'),
+              job.status !== 'closed'
+                ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'set-followup', 'data-id': job.id },
+                    job.followUpAt ? '修改下次跟进' : '设置下次跟进')
+                : null
+            )
+          ),
 
-        '  <section class="drawer-section" aria-labelledby="drawer-jd">',
-        '    <div class="drawer-section-head"><h3 class="drawer-section-title" id="drawer-jd">岗位描述</h3>',
-        job.description
-          ? '      <button class="link-action" type="button" data-action="toggle-jd">' + (ui.jdOpen.has(job.id) ? '收起' : '展开') + '</button>'
-          : '',
-        '    </div>',
-        job.description
-          ? '    <p class="jd-text' + (ui.jdOpen.has(job.id) ? ' is-open' : '') + '">' + esc(job.description) + '</p>'
-          : '    <p class="drawer-empty">还没有填写岗位描述。</p>',
-        '  </section>',
+          h('section', { class: 'drawer-section', 'aria-labelledby': 'drawer-jd' },
+            h('div', { class: 'drawer-section-head' },
+              h('h3', { class: 'drawer-section-title', id: 'drawer-jd' }, '岗位描述'),
+              job.description
+                ? h('button', { class: 'link-action', type: 'button', 'data-action': 'toggle-jd' },
+                    ui.jdOpen.has(job.id) ? '收起' : '展开')
+                : null
+            ),
+            job.description
+              ? h('p', { class: 'jd-text' + (ui.jdOpen.has(job.id) ? ' is-open' : '') }, job.description)
+              : h('p', { class: 'drawer-empty' }, '还没有填写岗位描述。')
+          ),
 
-        '  <section class="drawer-section" aria-labelledby="drawer-rounds">',
-        '    <div class="drawer-section-head"><h3 class="drawer-section-title" id="drawer-rounds">面试轮次</h3>',
-        '      <button class="btn btn-quiet btn-small" type="button" data-action="add-round">添加面试轮次</button>',
-        '    </div>',
-        roundsHTML,
-        allRoundsFailed && job.status !== 'closed'
-          ? '    <div class="round-alert"><span>所有面试已出结果。</span><button class="link-action" type="button" data-action="close-job">标记岗位为已结束</button></div>'
-          : '',
-        '  </section>',
+          h('section', { class: 'drawer-section', 'aria-labelledby': 'drawer-rounds' },
+            h('div', { class: 'drawer-section-head' },
+              h('h3', { class: 'drawer-section-title', id: 'drawer-rounds' }, '面试轮次'),
+              h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'add-round' }, '添加面试轮次')
+            ),
+            rawNode(roundsHTML),
+            allRoundsFailed && job.status !== 'closed'
+              ? h('div', { class: 'round-alert' },
+                  h('span', null, '所有面试已出结果。'),
+                  h('button', { class: 'link-action', type: 'button', 'data-action': 'close-job' }, '标记岗位为已结束')
+                )
+              : null
+          ),
 
-        '  <section class="drawer-section" aria-labelledby="drawer-timeline">',
-        '    <div class="drawer-section-head"><h3 class="drawer-section-title" id="drawer-timeline">时间线</h3>',
-        job.status !== 'closed'
-          ? '      <button class="btn btn-quiet btn-small" type="button" data-action="add-followup">记录跟进</button>'
-          : '',
-        '    </div>',
-        '    <ol class="tl-list">' + timelineHTML + '</ol>',
-        events.length > 5
-          ? '    <button class="link-action" type="button" data-action="toggle-timeline">' + (timelineOpen ? '收起时间线' : '展开全部（共 ' + events.length + ' 条）') + '</button>'
-          : '',
-        '  </section>',
+          h('section', { class: 'drawer-section', 'aria-labelledby': 'drawer-timeline' },
+            h('div', { class: 'drawer-section-head' },
+              h('h3', { class: 'drawer-section-title', id: 'drawer-timeline' }, '时间线'),
+              job.status !== 'closed'
+                ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'add-followup' }, '记录跟进')
+                : null
+            ),
+            h('ol', { class: 'tl-list' }, rawNode(timelineHTML)),
+            events.length > 5
+              ? h('button', { class: 'link-action', type: 'button', 'data-action': 'toggle-timeline' },
+                  timelineOpen ? '收起时间线' : '展开全部（共 ' + events.length + ' 条）')
+              : null
+          ),
 
-        '  <section class="drawer-section" aria-labelledby="drawer-notes-title">',
-        '    <div class="drawer-section-head"><h3 class="drawer-section-title" id="drawer-notes-title">我的备注</h3></div>',
-        '    <textarea class="input textarea" id="drawer-notes" aria-label="我的备注" rows="4" maxlength="1000" placeholder="准备重点、面试反馈、需要确认的事">' + esc(job.notes) + '</textarea>',
-        '    <div class="drawer-inline-actions"><button class="btn btn-quiet btn-small" type="button" data-action="save-notes">保存备注</button></div>',
-        '  </section>',
+          h('section', { class: 'drawer-section', 'aria-labelledby': 'drawer-notes-title' },
+            h('div', { class: 'drawer-section-head' },
+              h('h3', { class: 'drawer-section-title', id: 'drawer-notes-title' }, '我的备注')
+            ),
+            h('textarea', {
+              class: 'input textarea',
+              id: 'drawer-notes',
+              'aria-label': '我的备注',
+              rows: '4',
+              maxlength: '1000',
+              placeholder: '准备重点、面试反馈、需要确认的事'
+            }, job.notes),
+            h('div', { class: 'drawer-inline-actions' },
+              h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'save-notes' }, '保存备注')
+            )
+          ),
 
-        '  <section class="drawer-actions">',
-        '    <button class="btn btn-quiet btn-small" type="button" data-action="copy-job">复制岗位信息</button>',
-        '    <button class="btn btn-danger btn-small" type="button" data-action="delete-job" data-id="' + esc(job.id) + '">删除岗位</button>',
-        '  </section>',
-        '</div>'
-      ].join('');
+          h('section', { class: 'drawer-actions' },
+            h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'copy-job' }, '复制岗位信息'),
+            h('button', { class: 'btn btn-danger btn-small', type: 'button', 'data-action': 'delete-job', 'data-id': job.id }, '删除岗位')
+          )
+        )
+      );
     }
 
     function handleDrawerAction(actionEl) {
