@@ -6061,11 +6061,20 @@ import { h, frag, mount } from './lib/render.js';
       );
     }
 
-    function filterButtonsHTML(counts) {
+function filterButtons(counts) {
       var tags = ['全部', '默认版本', '草稿', '已归档'];
-      return tags.map(function (tag) {
-        return '<button class="filter" type="button" data-action="filter-resume-tag" data-tag="' + esc(tag) + '" aria-pressed="' + (ui.tag === tag) + '"><span>' + esc(tag) + '</span><span data-count>' + (counts[tag] || 0) + '</span></button>';
-      }).join('');
+      return frag(tags.map(function (tag) {
+        return h('button', {
+          class: 'filter',
+          type: 'button',
+          'data-action': 'filter-resume-tag',
+          'data-tag': tag,
+          'aria-pressed': String(ui.tag === tag)
+        },
+          h('span', null, tag),
+          h('span', { 'data-count': '' }, counts[tag] || 0)
+        );
+      }));
     }
 
 /* 临时桥：把仍是字符串的片段（空状态、A4 简历文档、徽标）挂进元素树。
@@ -6178,93 +6187,120 @@ import { h, frag, mount } from './lib/render.js';
       );
     }
 
-    function mainShellHTML() {
+function mainShellHTML() {
       var stateNow = Data.getState();
       ensureSelection(stateNow);
       var counts = resumeTagCounts(stateNow.resumes, ui.query);
       var visible = visibleResumes(stateNow);
+      var hasResumes = stateNow.resumes.length > 0;
       var hasDefault = stateNow.resumes.some(function (item) { return item.tag === '默认版本'; });
       var defaultOne = stateNow.resumes.find(function (item) { return item.tag === '默认版本'; });
-      var bandSub = stateNow.resumes.length
+      var bandSub = hasResumes
         ? '按投递方向整理简历版本，导入现有简历，导出 PDF、Markdown 或 JSON 备份。' +
           (hasDefault ? '当前默认版本：' + defaultOne.name + '。' : '还没有设置默认版本。')
         : '还没有简历版本。新建一个版本，或从 JSON、Markdown、PDF 导入一份现有简历。';
 
-      var content;
-      if (!stateNow.resumes.length) {
-        content = emptyMarkup({
-          icon: 'file',
-          title: '还没有简历版本',
-          text: '新建一个版本，或从 JSON、Markdown、PDF 导入一份现有简历。',
-          actions: [
-            { action: 'add-resume', label: '新建版本' },
-            { action: 'import-resume', label: '导入简历' }
-          ]
-        });
-      } else {
-        content = [
-          '<div class="resume-grid">',
-          '  <section id="resume-list-region" aria-labelledby="version-title">' + (visible.length ? '' : emptyMarkup({ icon: 'search', title: '没有找到匹配的版本', text: '可以换个关键词，或清除搜索和标签筛选。', action: { action: 'clear-resume-filters', label: '清除筛选' } }) + (ui.selectedId ? '<p class="resume-filter-note">当前预览的版本不在筛选结果中。</p>' : '')) + '</section>',
-          '  <section id="resume-preview-region"></section>',
-          '</div>'
-        ].join('');
-      }
+      var content = hasResumes
+        ? h('div', { class: 'resume-grid' },
+            h('section', { id: 'resume-list-region', 'aria-labelledby': 'version-title' },
+              visible.length
+                ? listView(visible)
+                : frag(
+                    rawNode(emptyMarkup({
+                      icon: 'search',
+                      title: '没有找到匹配的版本',
+                      text: '可以换个关键词，或清除搜索和标签筛选。',
+                      action: { action: 'clear-resume-filters', label: '清除筛选' }
+                    })),
+                    ui.selectedId ? h('p', { class: 'resume-filter-note' }, '当前预览的版本不在筛选结果中。') : null
+                  )
+            ),
+            h('section', { id: 'resume-preview-region' }, previewView(selectedResume(stateNow)))
+          )
+        : rawNode(emptyMarkup({
+            icon: 'file',
+            title: '还没有简历版本',
+            text: '新建一个版本，或从 JSON、Markdown、PDF 导入一份现有简历。',
+            actions: [
+              { action: 'add-resume', label: '新建版本' },
+              { action: 'import-resume', label: '导入简历' }
+            ]
+          }));
 
-      root.innerHTML = [
-        '<section class="sky-band" aria-labelledby="resumes-title">',
-        '  <div class="clouds" aria-hidden="true"><i class="cloud cloud-1"></i><i class="cloud cloud-2"></i><i class="cloud cloud-3"></i></div>',
-        '  <div class="band-top">',
-        '    <p class="band-date">' + stateNow.resumes.length + ' 个版本</p>',
-        '    <span class="demo-tag">' + esc(storageTag()) + '</span>',
-        '  </div>',
-        '  <div class="band-bottom">',
-        '    <h1 class="band-title" id="resumes-title">简历管理</h1>',
-        '    <p class="band-sub">' + esc(bandSub) + '</p>',
-        '  </div>',
-        '</section>',
+      var exportItem = function (action, label) {
+        return h('button', { type: 'button', 'data-action': action, disabled: !hasResumes }, label);
+      };
 
-        '<div class="resume-toolbar">',
-        '  <div class="resume-toolbar-top">',
-        '    <label class="resume-search" for="resume-search"><span class="sr-only">搜索版本、岗位或项目</span><input id="resume-search" class="input" type="search" value="' + esc(ui.query) + '" placeholder="搜索版本、岗位或项目，例如：Agent、RAG"></label>',
-        '    <div class="resume-actions">',
-        '      <button class="btn btn-quiet" type="button" data-action="import-resume">导入</button>',
-        '      <details class="resume-menu resume-export-menu">',
-        '        <summary class="btn btn-quiet">导出</summary>',
-        '        <div class="resume-menu-body">',
-        '          <button type="button" data-action="export-pdf"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出 PDF</button>',
-        '          <button type="button" data-action="export-md"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出 Markdown</button>',
-        '          <button type="button" data-action="export-docx"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出 DOCX</button>',
-        '          <button type="button" data-action="export-json"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出 JSON（当前版本）</button>',
-        '          <button type="button" data-action="export-json-no-photo"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出 JSON（不含照片）</button>',
-        '          <button type="button" data-action="export-backup"' + (stateNow.resumes.length ? '' : ' disabled') + '>导出全部版本备份</button>',
-        '        </div>',
-        '      </details>',
-        '      <button class="btn btn-primary" type="button" id="resume-add-btn" data-action="add-resume">新建版本</button>',
-        '    </div>',
-        '  </div>',
-        '  <div class="resume-filter-row">',
-        '    <div class="filters" role="group" aria-label="按标签筛选">' + filterButtonsHTML(counts) + '</div>',
-        '    <div class="resume-filter-tools">',
-        '      <label class="resume-sort"><span class="sr-only">排序</span><select id="resume-sort" class="input input--compact">',
-        '        <option value="updated"' + (ui.sort === 'updated' ? ' selected' : '') + '>最近更新</option>',
-        '        <option value="created"' + (ui.sort === 'created' ? ' selected' : '') + '>创建时间</option>',
-        '        <option value="name"' + (ui.sort === 'name' ? ' selected' : '') + '>名称</option>',
-        '      </select></label>',
-        '      <p class="card-note">' + stateNow.resumes.length + ' 个版本 · 完整度用于提示，不影响保存</p>',
-        '    </div>',
-        '  </div>',
-        '</div>',
+      mount(root, frag(
+        h('section', { class: 'sky-band', 'aria-labelledby': 'resumes-title' },
+          h('div', { class: 'clouds', 'aria-hidden': 'true' },
+            h('i', { class: 'cloud cloud-1' }),
+            h('i', { class: 'cloud cloud-2' }),
+            h('i', { class: 'cloud cloud-3' })
+          ),
+          h('div', { class: 'band-top' },
+            h('p', { class: 'band-date' }, stateNow.resumes.length + ' 个版本'),
+            h('span', { class: 'demo-tag' }, storageTag())
+          ),
+          h('div', { class: 'band-bottom' },
+            h('h1', { class: 'band-title', id: 'resumes-title' }, '简历管理'),
+            h('p', { class: 'band-sub' }, bandSub)
+          )
+        ),
+
+        h('div', { class: 'resume-toolbar' },
+          h('div', { class: 'resume-toolbar-top' },
+            h('label', { class: 'resume-search', for: 'resume-search' },
+              h('span', { class: 'sr-only' }, '搜索版本、岗位或项目'),
+              h('input', {
+                id: 'resume-search',
+                class: 'input',
+                type: 'search',
+                value: ui.query,
+                placeholder: '搜索版本、岗位或项目，例如：Agent、RAG'
+              })
+            ),
+            h('div', { class: 'resume-actions' },
+              h('button', { class: 'btn btn-quiet', type: 'button', 'data-action': 'import-resume' }, '导入'),
+              h('details', { class: 'resume-menu resume-export-menu' },
+                h('summary', { class: 'btn btn-quiet' }, '导出'),
+                h('div', { class: 'resume-menu-body' },
+                  exportItem('export-pdf', '导出 PDF'),
+                  exportItem('export-md', '导出 Markdown'),
+                  exportItem('export-docx', '导出 DOCX'),
+                  exportItem('export-json', '导出 JSON（当前版本）'),
+                  exportItem('export-json-no-photo', '导出 JSON（不含照片）'),
+                  exportItem('export-backup', '导出全部版本备份')
+                )
+              ),
+              h('button', {
+                class: 'btn btn-primary',
+                type: 'button',
+                id: 'resume-add-btn',
+                'data-action': 'add-resume'
+              }, '新建版本')
+            )
+          ),
+          h('div', { class: 'resume-filter-row' },
+            h('div', { class: 'filters', role: 'group', 'aria-label': '按标签筛选' }, filterButtons(counts)),
+            h('div', { class: 'resume-filter-tools' },
+              h('label', { class: 'resume-sort' },
+                h('span', { class: 'sr-only' }, '排序'),
+                h('select', { id: 'resume-sort', class: 'input input--compact' },
+                  h('option', { value: 'updated', selected: ui.sort === 'updated' }, '最近更新'),
+                  h('option', { value: 'created', selected: ui.sort === 'created' }, '创建时间'),
+                  h('option', { value: 'name', selected: ui.sort === 'name' }, '名称')
+                )
+              ),
+              h('p', { class: 'card-note' }, stateNow.resumes.length + ' 个版本 · 完整度用于提示，不影响保存')
+            )
+          )
+        ),
 
         content,
-        '<p class="sr-only" id="resume-live" aria-live="polite"></p>',
-        '<p class="page-foot">' + esc(localNote()) + ' 简历导入导出文件只在本地处理，不会上传。</p>'
-      ].join('');
-
-      var previewRegionNode = document.getElementById('resume-preview-region');
-      if (previewRegionNode) mount(previewRegionNode, previewView(selectedResume(stateNow)));
-      if (visible.length) {
-        mount(document.getElementById('resume-list-region'), listView(visible));
-      }
+        h('p', { class: 'sr-only', id: 'resume-live', 'aria-live': 'polite' }),
+        h('p', { class: 'page-foot' }, localNote() + ' 简历导入导出文件只在本地处理，不会上传。')
+      ));
 
       if (ui.focusId) {
         var id = ui.focusId;
