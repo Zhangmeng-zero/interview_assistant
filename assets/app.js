@@ -126,12 +126,12 @@ import { h, frag, mount } from './lib/render.js';
 
   function roundStatusBadge(round) {
     var cls = round.status === 'done' ? 'badge-green' : (round.status === 'cancelled' ? 'badge-rose' : 'badge-neutral');
-    return '<span class="badge ' + cls + '">' + esc(ROUND_STATUS_LABELS[round.status] || round.status) + '</span>';
+    return h('span', { class: 'badge ' + cls }, ROUND_STATUS_LABELS[round.status] || round.status);
   }
 
   function roundResultBadge(result) {
     var cls = result === 'passed' ? 'badge-green' : (result === 'failed' ? 'badge-rose' : 'badge-neutral');
-    return '<span class="badge ' + cls + '">' + esc(ROUND_RESULT_LABELS[result] || result) + '</span>';
+    return h('span', { class: 'badge ' + cls }, ROUND_RESULT_LABELS[result] || result);
   }
 
   function roundProgress(job) {
@@ -1452,6 +1452,63 @@ function infoItem(label, value) {
       );
     }
 
+    function multiline(value) {
+      var lines = String(value == null ? '' : value).split('\n');
+      var nodes = [];
+      lines.forEach(function (line, index) {
+        if (index) nodes.push(h('br'));
+        nodes.push(line);
+      });
+      return frag(nodes);
+    }
+
+    function roundItem(round) {
+      var details = [];
+      if (round.questions) {
+        details.push(h('p', { class: 'round-detail-text' },
+          h('strong', null, '面试问题'), h('br'), multiline(round.questions)));
+      }
+      if (round.review) {
+        details.push(h('p', { class: 'round-detail-text' },
+          h('strong', null, '复盘'), h('br'), multiline(round.review)));
+      }
+      return h('article', { class: 'round-item' },
+        h('div', { class: 'round-top' },
+          h('span', { class: 'round-name' }, '第 ' + round.seq + ' 轮 · ' + (round.name || '')),
+          h('span', { class: 'round-badges' },
+            roundStatusBadge(round),
+            round.status === 'done' ? roundResultBadge(round.result) : null
+          ),
+          h('span', { class: 'round-actions' },
+            h('button', { class: 'link-action', type: 'button', 'data-action': 'edit-round', 'data-round-id': round.id }, '编辑'),
+            h('button', { class: 'link-action danger', type: 'button', 'data-action': 'delete-round', 'data-round-id': round.id }, '删除')
+          )
+        ),
+        h('p', { class: 'round-meta' },
+          fmtFullDT(round.scheduledAt) + ' · ' + (ROUND_MODE_LABELS[round.mode] || ''),
+          round.durationMin ? ' · ' + round.durationMin + ' 分钟' : '',
+          round.place ? ' · ' + round.place : ''
+        ),
+        h('p', { class: 'round-meta' },
+          round.interviewers ? '面试官：' + round.interviewers : '未填写面试官',
+          round.score ? ' · 自评分：' + round.score + '/5' : ''
+        ),
+        details.length
+          ? h('details', { class: 'round-detail' },
+              h('summary', null, '问题与复盘'),
+              details
+            )
+          : null
+      );
+    }
+
+    function roundsView(roundList) {
+      if (!roundList.length) {
+        return h('p', { class: 'drawer-empty' }, '还没有面试记录。添加第一轮面试后，岗位会自动进入“面试中”。');
+      }
+      return frag(roundList.map(roundItem));
+    }
+
     function drawerView(job) {
       var statusChoices = STATUS_ORDER.filter(function (key) {
         return key !== 'expired' || job.status === 'applied' || job.status === 'expired';
@@ -1463,33 +1520,6 @@ function infoItem(label, value) {
       var allRoundsFailed = roundList.length > 0 &&
         roundList.every(function (round) { return round.result === 'failed'; }) &&
         !roundList.some(function (round) { return round.status === 'scheduled' || round.status === 'rescheduled'; });
-      var roundsHTML = roundList.length
-        ? roundList.map(function (round) {
-            var details = [];
-            if (round.questions) details.push('<p class="round-detail-text"><strong>面试问题</strong><br>' + esc(round.questions).replace(/\n/g, '<br>') + '</p>');
-            if (round.review) details.push('<p class="round-detail-text"><strong>复盘</strong><br>' + esc(round.review).replace(/\n/g, '<br>') + '</p>');
-            return [
-              '<article class="round-item">',
-              '  <div class="round-top">',
-              '    <span class="round-name">第 ' + round.seq + ' 轮 · ' + esc(round.name) + '</span>',
-              '    <span class="round-badges">' + roundStatusBadge(round) + (round.status === 'done' ? roundResultBadge(round.result) : '') + '</span>',
-              '    <span class="round-actions">',
-              '      <button class="link-action" type="button" data-action="edit-round" data-round-id="' + esc(round.id) + '">编辑</button>',
-              '      <button class="link-action danger" type="button" data-action="delete-round" data-round-id="' + esc(round.id) + '">删除</button>',
-              '    </span>',
-              '  </div>',
-              '  <p class="round-meta">' + esc(fmtFullDT(round.scheduledAt)) + ' · ' + esc(ROUND_MODE_LABELS[round.mode]) +
-                (round.durationMin ? ' · ' + round.durationMin + ' 分钟' : '') +
-                (round.place ? ' · ' + esc(round.place) : '') + '</p>',
-              '  <p class="round-meta">' + (round.interviewers ? '面试官：' + esc(round.interviewers) : '未填写面试官') +
-                (round.score ? ' · 自评分：' + round.score + '/5' : '') + '</p>',
-              details.length
-                ? '<details class="round-detail"><summary>问题与复盘</summary>' + details.join('') + '</details>'
-                : '',
-              '</article>'
-            ].join('');
-          }).join('')
-        : '<p class="drawer-empty">还没有面试记录。添加第一轮面试后，岗位会自动进入“面试中”。</p>';
 
       var events = job.timeline.slice().sort(function (a, b) {
         return timeValue(b.at, 0) - timeValue(a.at, 0);
@@ -1626,7 +1656,7 @@ function infoItem(label, value) {
               h('h3', { class: 'drawer-section-title', id: 'drawer-rounds' }, '面试轮次'),
               h('button', { class: 'btn btn-quiet btn-small', type: 'button', 'data-action': 'add-round' }, '添加面试轮次')
             ),
-            rawNode(roundsHTML),
+            roundsView(roundList),
             allRoundsFailed && job.status !== 'closed'
               ? h('div', { class: 'round-alert' },
                   h('span', null, '所有面试已出结果。'),
