@@ -434,10 +434,6 @@ import { h, frag, mount } from './lib/render.js';
     return '<span class="badge ' + (DIFFICULTY_BADGE[level] || 'badge-neutral') + '">' + esc(level || '中等') + '</span>';
   }
 
-  function resumeTagBadge(tag) {
-    return '<span class="badge ' + (RESUME_TAG_BADGE[tag] || 'badge-neutral') + '">' + esc(tag || '草稿') + '</span>';
-  }
-
   function localNote() {
     return Data.isPersistent()
       ? '数据保存在当前浏览器，刷新后仍会保留。'
@@ -6124,7 +6120,7 @@ function previewView(resume) {
               '更新于 ' + fmtShort(resume.updatedAt) + ' · 完整度 ' + resumeCompleteness(resume) + '/5 · 预计约 ' + estimateResumePages(resume) + ' 页')
           ),
           h('div', { class: 'preview-tools' },
-            rawNode(resumeTagBadge(resume.tag)),
+            badgeNode(resume.tag, RESUME_TAG_BADGE[resume.tag] || 'badge-neutral'),
             h('button', {
               class: 'btn btn-quiet btn-small',
               type: 'button',
